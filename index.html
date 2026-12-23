@@ -410,7 +410,7 @@ const QUEST = {
 function dailyCheck() {
   const d = today(); if (META.daily && META.daily.date === d) return META.daily;
   let h = 0; for (const c of d) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const keys = Object.keys(QUEST), list = []; while (list.length < 3) { const k = keys[h % keys.length]; h = (h * 1103515245 + 12345) >>> 0; if (!list.includes(k)) list.push(k); }
+  const keys = Object.keys(QUEST), list = []; for (let i = 0; i < 3; i++) { h = (Math.imul(h, 1103515245) + 12345) >>> 0; list.push(keys.splice((h >>> 16) % keys.length, 1)[0]); }   // 뽑은 것은 빼므로 항상 3번에 끝남(예전 방식은 날짜에 따라 무한 반복)
   META.daily = { date: d, list, prog: {}, got: {} }; return META.daily;
 }
 function quest(k, n) { const D = dailyCheck(); if (!D.list.includes(k) || D.got[k]) return; D.prog[k] = Math.min(QUEST[k].need, (D.prog[k] || 0) + (n || 1)); }
@@ -545,6 +545,9 @@ async function buyProduct(pid) {
   grantProduct(pid); S.gotMsg = `${P.name} (시제품 무료 체험)`; return true;
 }
 const wonTxt = v => v.toLocaleString() + '원';
+const STORE_PRICE = {};   // 원스토어가 알려 준 실제 결제 가격(세금 포함 · 나라별 통화) { pid: '2,200원' }
+const priceTxt = pid => STORE_PRICE[pid] || wonTxt(PRODUCTS[pid].price);
+function setStorePrice(p) { const v = p.priceAmountMicros / 1e6, c = p.priceCurrencyCode; if (!(v > 0) || !PRODUCTS[p.productId]) return; STORE_PRICE[p.productId] = c === 'KRW' ? wonTxt(v) : `${c} ${v.toLocaleString('en-US', { maximumFractionDigits: 2 })}`; }
 // ── 판매 DB(Supabase) 연결: 기기 ID로 접속·저장, 보유 영웅은 서버 기록을 합침 ──
 const API = { url: 'https://hulzkkirabsifarlxztl.supabase.co', key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh1bHpra2lyYWJzaWZhcmx4enRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ2NjgzMzAsImV4cCI6MjExMDI0NDMzMH0.aINveN4gbqxBfW0kVnhT_fawZMNwZB5SoXhfI-WGESk' };
 let IID = null; try { IID = localStorage.getItem('tang_iid'); if (!IID) { IID = (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16))); localStorage.setItem('tang_iid', IID); } } catch (e) {}
@@ -1613,7 +1616,7 @@ function storyTap(x, y) {
 }
 
 // ════════════════ 메인 화면 (냥아치처럼: 그림 + 제목 + 화면을 눌러 시작) ════════════════
-const VERSION = 'v1.0.0';
+const VERSION = 'v1.0.1';
 function outlined(text, x, y, font, fill, line, lw) {
   ctx.font = font; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
   ctx.strokeStyle = line; ctx.lineWidth = lw; ctx.strokeText(text, x, y); ctx.fillStyle = fill; ctx.fillText(text, x, y);
@@ -1854,7 +1857,7 @@ function drawShop() { // 상품 한 개 사기 창
   ctx.fillStyle = '#1a120c'; ctx.fillRect(40, 270, W - 80, 250); ctx.fillStyle = '#3a2b1f'; ctx.fillRect(43, 273, W - 86, 244);
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffe08a'; ctx.font = 'bold 22px serif'; ctx.fillText(P.name, W / 2, 315);
   ctx.fillStyle = '#d8c8a8'; ctx.font = '13px sans-serif'; ctx.fillText(P.desc, W / 2, 345);
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 26px sans-serif'; ctx.fillText(wonTxt(P.price), W / 2, 390);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 26px sans-serif'; ctx.fillText(priceTxt(S.shopItem || 'speed_x2'), W / 2, 390);
   ctx.fillStyle = '#1a120c'; ctx.fillRect(SHOP.x, SHOP.buy, SHOP.w, 50); ctx.fillStyle = S.buying ? '#5a3a2a' : '#9e1f1f'; ctx.fillRect(SHOP.x + 2, SHOP.buy + 2, SHOP.w - 4, 46);
   ctx.fillStyle = '#ffe6a8'; ctx.font = 'bold 15px sans-serif'; ctx.fillText(S.buying ? '결제 중…' : '구매', W / 2, SHOP.buy + 31);
   ctx.fillStyle = '#bfae90'; ctx.font = '13px sans-serif'; ctx.fillText('닫기', W / 2, SHOP.close + 20);
@@ -1947,7 +1950,7 @@ function drawBottom() {
     roundRect(b.x + 3, BTN_Y + 3, BTN_W - 6, BTN_H - 9, 9); g.fillStyle = b.id === 'speed' ? (S.speed === 2 ? '#2fb89a' : '#4a6a8a') : (S.paused ? '#c05a2a' : '#6a5a8a'); g.fill();
     g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(b.x + 10, BTN_Y + 6, BTN_W - 20, 5);
     g.fillStyle = '#f3e6c8'; g.font = 'bold 14px sans-serif'; g.textAlign = 'center';
-    if (b.id === 'speed' && !SPEED_OWNED) { g.fillText('배속 2x', b.x + BTN_W / 2, BTN_Y + 24); g.fillStyle = '#ffd36a'; g.font = 'bold 11px sans-serif'; g.fillText('1,100원', b.x + BTN_W / 2, BTN_Y + 41); }
+    if (b.id === 'speed' && !SPEED_OWNED) { g.fillText('배속 2x', b.x + BTN_W / 2, BTN_Y + 24); g.fillStyle = '#ffd36a'; g.font = 'bold 11px sans-serif'; g.fillText(priceTxt('speed_x2'), b.x + BTN_W / 2, BTN_Y + 41); }
     else g.fillText(b.label(), b.x + BTN_W / 2, BTN_Y + 31);
   }
   // 일섬 버튼: 게이지가 차면 빛남
@@ -2006,7 +2009,7 @@ function drawResult() {
   ctx.fillStyle = '#bfae90'; ctx.font = '13px sans-serif'; ctx.fillText('보상 군량', W / 2, 360);
   ctx.fillStyle = '#fff'; ctx.font = 'bold 34px sans-serif'; ctx.fillText(S.reward, W / 2, 400); ctx.textAlign = 'left';
   if (X4_OWNED) btn(50, RES.y, W - 100, 56, `받기 · 4배 적용 (${S.reward * 4})`, '#2f7a3a', '전투 보상 4배 보유');
-  else btn(50, RES.y, W - 100, 56, `언제나 4배 받기 · 3,300원`, '#2f7a3a', `이번 판부터 ${S.reward * 4} · 한 번 사면 계속`);
+  else btn(50, RES.y, W - 100, 56, `언제나 4배 받기 · ${priceTxt('reward_x4')}`, '#2f7a3a', `이번 판부터 ${S.reward * 4} · 한 번 사면 계속`);
   btn(50, RES.y + 66, W - 100, 40, X4_OWNED ? '닫기' : '그냥 받기', '#6b4a2e');
   btn(50, RES.y + 114, W - 100, 40, S.snap ? `자랑하기 · ${S.snap.title}` : '자랑하기', '#2a4a7a');
   if (S.shareMsg) { ctx.textAlign = 'center'; ctx.fillStyle = '#9fe08a'; ctx.font = 'bold 12px sans-serif'; ctx.fillText(S.shareMsg, W / 2, RES.y + 172); ctx.textAlign = 'left'; }
@@ -2156,7 +2159,7 @@ function pickToggle(h) { // 출전/빼기 — 꽉 찼으면 먼저 고른 영웅
 function heroBtn(h, x, y, w, hh) { // 영입 / 출전 / 교체 / 빼기 버튼
   const H0 = HERO[h], own = !H0.paid || OWNED.includes(h), on = S.picked.includes(h);
   if (!own && H0.att) { btn(x, y, w, hh, '출석 3일차', '#4a3a2c', '판매 안 함'); hit(x, y, w, hh, () => { S.gotMsg = `${H0.name}은 출석 3일차 보상입니다`; }); return; }
-  if (!own) { btn(x, y, w, hh, H0.price.toLocaleString() + '원', '#2f7a3a', '영입');
+  if (!own) { btn(x, y, w, hh, priceTxt('hero_' + h), '#2f7a3a', '영입');
     hit(x, y, w, hh, () => { buyProduct('hero_' + h); }); return; }
   const full = S.picked.length >= PICK_MAX;
   btn(x, y, w, hh, on ? '출전 중' : full ? '교체' : '출전', on ? '#9e1f1f' : full ? '#8a5a1a' : '#7a5232', on ? '누르면 빼기' : full ? `${HERO[S.picked[0]].name} 대신` : '');
@@ -2231,7 +2234,7 @@ function drawHeroPop(h) {
   const im = IMG[H0.img]; ctx.save(); ctx.beginPath(); ctx.rect(fx + 14, fy + 14, 100, 116); ctx.clip(); spr(im, fx + 64, fy + 128, 108 / im.height); ctx.restore();
   ctx.textAlign = 'left'; ctx.fillStyle = '#ffe08a'; ctx.font = 'bold 24px serif'; ctx.fillText(H0.name, fx + 128, fy + 40);
   ctx.fillStyle = !H0.paid ? '#7ad06a' : H0.hidden ? '#c8a8ff' : '#e8c45a'; ctx.font = 'bold 13px sans-serif';
-  const priceTx = !H0.paid ? '무료 영웅' : H0.att ? '출석 3일차 보상' : `${H0.hidden ? '히든' : '네임드'} · ${H0.price.toLocaleString()}원`;
+  const priceTx = !H0.paid ? '무료 영웅' : H0.att ? '출석 3일차 보상' : `${H0.hidden ? '히든' : '네임드'} · ${priceTxt('hero_' + h)}`;
   ctx.fillText(priceTx, fx + 128, fy + 62);
   { const tw = ctx.measureText(priceTx).width; ctx.fillStyle = ELEM_COL[ELEM[h]]; ctx.fillText(`속성 ${ELEM_NAME[ELEM[h]]}`, fx + 140 + tw, fy + 62); }
   ctx.fillStyle = '#e8dcc0'; ctx.font = '13px sans-serif'; wrapText(H0.desc, fx + 128, fy + 84, fw - 142, 17);
@@ -2295,7 +2298,7 @@ function drawUpgTab() {
   ['grain_s', 'grain_m', 'grain_l', 'reward_x4', 'speed_x2'].forEach(pid => { const P = PRODUCTS[pid], own = (pid === 'reward_x4' && X4_OWNED) || (pid === 'speed_x2' && SPEED_OWNED);
     frameBox(12, y, W - 24, 70); ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = 'bold 17px sans-serif'; ctx.fillText(P.name, 28, y + 30);
     ctx.fillStyle = '#d8c8a8'; ctx.font = '12px sans-serif'; ctx.fillText(P.desc, 28, y + 52);
-    btn(W - 128, y + 12, 104, 46, own ? '보유 중' : wonTxt(P.price), own ? '#3a4a2a' : '#2f7a3a');
+    btn(W - 128, y + 12, 104, 46, own ? '보유 중' : priceTxt(pid), own ? '#3a4a2a' : '#2f7a3a');
     if (!own) hit(W - 128, y + 12, 104, 46, () => { S.shopItem = pid; S.shopOpen = true; });
     y += 78; });
   return y + 10;
@@ -2396,7 +2399,7 @@ window.__step = sec => { for (let i = 0; i < sec * 50; i++) update(0.02); draw()
   return { wave: S.wave, lvl: S.lvl, kills: S.kills, wall: Math.round(S.wallHp), live: S.foes.filter(alive).length, over: S.over, win: S.win, lvUp: !!S.lvUp, team: S.team.map(s => s ? s.h + (s.t + 1) : '-').join(',') }; };
 window.__ready = false;
 loadAll().then(() => { makeFoeArt(); makeHeroArt(); makeVig(); makeWall(); fit(); newGame(1); S.phase = 'title'; tangBoot(); window.__ready = true; requestAnimationFrame(frame); });
-window.TANG = { grant: (pid, quiet) => grantProduct(pid, quiet), products: () => Object.keys(PRODUCTS), save: () => saveMeta() };
+window.TANG = { grant: (pid, quiet) => grantProduct(pid, quiet), products: () => Object.keys(PRODUCTS), setPrice: setStorePrice, save: () => saveMeta() };
 </script>
 <script type="module">
 /* 원스토어 H5 Game SDK: 초기화 → 로딩 진행 → 시작, 생명주기, 인앱결제(영웅·배속·보상 4배 = 관리형 · 군량 = 소모형) */
@@ -2430,6 +2433,7 @@ function enableIap() {
       .catch(e => { const r = e && e.reason; if (r === "already_owned") return true; if (r === "user_cancelled") return false; throw r || "failed"; });
   } };
   ackFlush();
+  if (sdk.iap.isSupported("getProductDetails")) sdk.iap.getProductDetailsAsync(window.TANG.products()).then(l => l.forEach(window.TANG.setPrice)).catch(e => console.warn("getProductDetails", e && e.reason));   /* 화면 가격 = 실제 결제 가격(한 번에 20개까지) */
   restoreOwned().then(list => { for (const pid of list) window.TANG && window.TANG.grant(pid, true); }).catch(() => {});   /* 켤 때마다: 산 영웅·배속·4배를 되찾음 */
 }
 function startLoading() {
